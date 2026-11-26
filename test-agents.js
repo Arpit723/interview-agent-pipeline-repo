@@ -1,7 +1,8 @@
 // test-agents.js
 //
-// Fixture-based smoke tests for all 4 agents. Run this any time you change
-// an agent's system prompt, to check the output still has the right SHAPE
+// Fixture-based smoke tests for the 3 agent calls (the evaluator also coaches
+// in the same call). Run this any time you change an agent's system prompt,
+// to check the output still has the right SHAPE
 // (not full correctness - GLM output varies run to run, this just catches
 // "the agent stopped returning valid JSON" or "a required field vanished").
 //
@@ -15,7 +16,6 @@ require('dotenv').config();
 
 const { generateQuestions } = require('./agents/interviewerAgent');
 const { evaluateAnswer } = require('./agents/evaluatorAgent');
-const { coachAnswer } = require('./agents/coachAgent');
 const { summarizeProgress } = require('./agents/memoryAgent');
 
 // ---- Fixtures ----------------------------------------------------------
@@ -50,6 +50,8 @@ const FIXTURES = {
           if (typeof val !== 'number' || val < 0 || val > 10) return `scores.${key} is not a number 0-10 (got ${val})`;
         }
         if (!Array.isArray(result.weak_areas)) return 'weak_areas is not an array';
+        if (!Array.isArray(result.feedback) || result.feedback.length === 0) return 'feedback is missing or empty';
+        if (!result.model_answer || typeof result.model_answer !== 'string') return 'model_answer is missing or not a string';
         return null;
       }
     },
@@ -63,25 +65,6 @@ const FIXTURES = {
         if (!result.scores) return 'missing scores object';
         // A weak answer should score low - flag if the agent scores it suspiciously high
         if (result.scores.technical_accuracy > 5) return `expected a low score for a weak answer, got ${result.scores.technical_accuracy}`;
-        return null;
-      }
-    }
-  ],
-
-  coach: [
-    {
-      name: 'standard evaluation input',
-      input: {
-        question: 'Explain the difference between weak and unowned references in Swift.',
-        answer: 'Weak becomes nil, unowned does not and can crash.',
-        evaluation: {
-          scores: { technical_accuracy: 6, structure: 5, clarity: 6 },
-          weak_areas: ['no mention of retain cycles', 'lacks use cases']
-        }
-      },
-      check: (result) => {
-        if (!Array.isArray(result.feedback) || result.feedback.length === 0) return 'feedback is missing or empty';
-        if (!result.model_answer || typeof result.model_answer !== 'string') return 'model_answer is missing or not a string';
         return null;
       }
     }
@@ -115,7 +98,6 @@ const FIXTURES = {
 const RUNNERS = {
   interviewer: (input) => generateQuestions(input),
   evaluator: (input) => evaluateAnswer(input.question, input.answer),
-  coach: (input) => coachAnswer(input.question, input.answer, input.evaluation),
   memory: (input) => summarizeProgress(input)
 };
 

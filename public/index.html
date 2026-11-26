@@ -425,7 +425,7 @@
 
     <button id="submit-answer-btn">Submit Answer</button>
 
-    <div id="answer-loading">Evaluating your answer...</div>
+    <div id="answer-loading">Scoring your answer and preparing feedback...</div>
   </section>
 
   <section id="screen-feedback" class="container">
@@ -488,9 +488,6 @@
       let currentQuestions = [];
       let currentQuestionIndex = 0;
       let currentQaPairId = null;
-      // Evaluate response for the current submit attempt. Kept across retries
-      // so a failed coach call doesn't re-run (and re-pay for) evaluation.
-      let lastEvaluateResult = null;
       const sessionQaLog = [];
 
       const screenSetup = document.getElementById("screen-setup");
@@ -643,7 +640,6 @@
       }
 
       function renderCurrentQuestion() {
-        lastEvaluateResult = null;
         const currentQuestion = currentQuestions[currentQuestionIndex];
         questionCounter.textContent =
           "Question " + (currentQuestionIndex + 1) + " of " + currentQuestions.length;
@@ -652,13 +648,13 @@
         answerInput.value = "";
       }
 
-      function renderFeedback(evaluateResult, coachResult) {
+      function renderFeedback(result) {
         scoresDisplay.innerHTML = "";
 
         const scoreRows = [
-          ["Technical Accuracy", evaluateResult.scores.technical_accuracy],
-          ["Structure", evaluateResult.scores.structure],
-          ["Clarity", evaluateResult.scores.clarity]
+          ["Technical Accuracy", result.scores.technical_accuracy],
+          ["Structure", result.scores.structure],
+          ["Clarity", result.scores.clarity]
         ];
 
         scoreRows.forEach(function (row) {
@@ -673,7 +669,7 @@
         });
 
         weakAreasDisplay.innerHTML = "";
-        (evaluateResult.weak_areas || []).forEach(function (area) {
+        (result.weak_areas || []).forEach(function (area) {
           const chip = document.createElement("span");
           chip.className = "chip";
           chip.textContent = area;
@@ -681,7 +677,7 @@
         });
 
         feedbackList.innerHTML = "";
-        (coachResult.feedback || []).forEach(function (point) {
+        (result.feedback || []).forEach(function (point) {
           const li = document.createElement("li");
           li.textContent = point;
           feedbackList.appendChild(li);
@@ -692,7 +688,7 @@
         label.className = "mini-label";
         label.textContent = "Model Answer";
         const modelText = document.createElement("p");
-        modelText.textContent = coachResult.model_answer;
+        modelText.textContent = result.model_answer;
         modelAnswerDisplay.appendChild(label);
         modelAnswerDisplay.appendChild(modelText);
       }
@@ -859,68 +855,40 @@
         show(answerLoading);
 
         try {
-          // The server upserts by questionId, so a re-submit can't create a
-          // duplicate row; skipping evaluate on retry also avoids the extra
-          // LLM call.
-          let evaluateData = lastEvaluateResult;
-          if (!evaluateData) {
-            const evaluateResponse = await fetch("/api/evaluate", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                questionId: currentQuestion.id,
-                answer: answer
-              })
-            });
-
-            if (!evaluateResponse.ok) {
-              const errorText = await evaluateResponse.text();
-              throw new Error("Evaluate failed (" + evaluateResponse.status + "): " + errorText);
-            }
-
-            evaluateData = await evaluateResponse.json();
-            lastEvaluateResult = evaluateData;
-          }
-
-          currentQaPairId = evaluateData.qaPairId;
-
-          const coachResponse = await fetch("/api/coach", {
+          // One LLM call returns scores, weak areas, feedback, and the model
+          // answer together (evaluator + coach merged server-side). The
+          // server upserts by questionId, so a retry can't create a
+          // duplicate row.
+          const response = await fetch("/api/evaluate", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
-              qaPairId: currentQaPairId,
-              question: currentQuestion.question,
-              answer: answer,
-              evaluation: {
-                scores: evaluateData.scores,
-                weak_areas: evaluateData.weak_areas
-              }
+              questionId: currentQuestion.id,
+              answer: answer
             })
           });
 
-          if (!coachResponse.ok) {
-            const errorText = await coachResponse.text();
-            throw new Error("Coach failed (" + coachResponse.status + "): " + errorText);
+          if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error("Evaluate failed (" + response.status + "): " + errorText);
           }
 
-          const coachData = await coachResponse.json();
+          const result = await response.json();
+          currentQaPairId = result.qaPairId;
 
-          console.log("Evaluate response:", evaluateData);
-          console.log("Coach response:", coachData);
-
-          lastEvaluateResult = null;
+          console.log("Evaluate response:", result);
 
           hide(answerLoading);
           hide(screenQuestion);
           show(screenFeedback);
-          renderFeedback(evaluateData, coachData);
+          renderFeedback(result);
           sessionQaLog.push({
             question: currentQuestion.question,
-            scores: evaluateData.scores,
-            weak_areas: evaluateData.weak_areas
+            scores: result.scores,
+            weak_areas: result.weak_areas
           });
         } catch (err) {
-          console.error("Evaluate/coach failed:", err);
+          console.error("Evaluate failed:", err);
           hide(answerLoading);
           retryAction = function () {
             submitAnswerBtn.click();

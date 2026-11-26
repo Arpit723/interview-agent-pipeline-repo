@@ -1,14 +1,15 @@
 // api.js
 // Routes for the interview pipeline. The LLM is called only by
-// POST /questions, POST /evaluate, POST /coach, and GET /progress when its
-// cached summary is stale - GET /history is pure DB and never calls the LLM.
+// POST /questions, POST /evaluate (scores + feedback + model answer in one
+// call - the former evaluator and coach agents merged for latency), and
+// GET /progress when its cached summary is stale - GET /history is pure DB
+// and never calls the LLM.
 
 const express = require('express');
 const router = express.Router();
 
 const { generateQuestions } = require('../agents/interviewerAgent');
 const { evaluateAnswer } = require('../agents/evaluatorAgent');
-const { coachAnswer } = require('../agents/coachAgent');
 const { summarizeProgress } = require('../agents/memoryAgent');
 
 const db = require('../db/init');
@@ -21,7 +22,6 @@ const insertQuestion = db.prepare(`
 const getQuestionById = db.prepare('SELECT * FROM questions WHERE id = ?');
 const getAllSessions = db.prepare('SELECT * FROM sessions ORDER BY id DESC');
 const getQuestionsBySession = db.prepare('SELECT * FROM questions WHERE session_id = ? ORDER BY position');
-const getQaPairById = db.prepare('SELECT * FROM qa_pairs WHERE id = ?');
 const getAllQaPairs = db.prepare('SELECT * FROM qa_pairs');
 const getQaCount = db.prepare('SELECT COUNT(*) AS count FROM qa_pairs');
 const getProgressCache = db.prepare('SELECT * FROM progress_cache WHERE id = 1');
@@ -37,46 +37,27 @@ const upsertProgressCache = db.prepare(`
 // Keyed on question_id (unique index), so re-submitting an answer for a
 // question the user already answered updates that row instead of inserting a
 // duplicate - a client retry can never create a second qa_pair. Feedback and
-// model_answer reset on re-answer because the old coaching no longer matches
-// the new scores.
+// model_answer now arrive from the same LLM call as the scores, so they are
+// written together with everything else.
 const upsertQaPair = db.prepare(`
   INSERT INTO qa_pairs
     (session_id, question_id, question, question_type, answer,
-     score_technical, score_structure, score_clarity, weak_areas)
+     score_technical, score_structure, score_clarity, weak_areas,
+     feedback, model_answer)
   VALUES
     (@session_id, @question_id, @question, @question_type, @answer,
-     @score_technical, @score_structure, @score_clarity, @weak_areas)
+     @score_technical, @score_structure, @score_clarity, @weak_areas,
+     @feedback, @model_answer)
   ON CONFLICT(question_id) DO UPDATE SET
     answer = excluded.answer,
     score_technical = excluded.score_technical,
     score_structure = excluded.score_structure,
     score_clarity = excluded.score_clarity,
     weak_areas = excluded.weak_areas,
-    feedback = NULL,
-    model_answer = NULL
+    feedback = excluded.feedback,
+    model_answer = excluded.model_answer
   RETURNING id
 `);
-const updateQaPair = db.prepare('UPDATE qa_pairs SET feedback = ?, model_answer = ? WHERE id = ?');
-
-function isValidEvaluation(evaluation) {
-  if (!evaluation || typeof evaluation !== 'object' || Array.isArray(evaluation)) {
-    return 'evaluation must be an object';
-  }
-  const { scores, weak_areas } = evaluation;
-  if (!scores || typeof scores !== 'object' || Array.isArray(scores)) {
-    return 'evaluation.scores must be an object';
-  }
-  for (const field of ['technical_accuracy', 'structure', 'clarity']) {
-    const value = scores[field];
-    if (typeof value !== 'number' || Number.isNaN(value) || value < 0 || value > 10) {
-      return `evaluation.scores.${field} must be a number between 0 and 10`;
-    }
-  }
-  if (!Array.isArray(weak_areas)) {
-    return 'evaluation.weak_areas must be an array';
-  }
-  return true;
-}
 
 function parseJsonArray(value) {
   if (value === null || value === undefined) {
@@ -164,8 +145,10 @@ router.post('/questions', async (req, res) => {
   }
 });
 
-// FR4 - Evaluator Agent (Day 2). Idempotent per question: submitting an
-// answer for an already-answered question updates the existing qa_pair.
+// FR4 + FR5 - Evaluator and Coach merged into one call. Idempotent per
+// question: submitting an answer for an already-answered question updates the
+// existing qa_pair. The response carries scores, weak_areas, feedback, and
+// the model answer together, so the client needs no second round-trip.
 router.post('/evaluate', async (req, res) => {
   const { answer } = req.body;
   const questionId = Number(req.body.questionId);
@@ -191,34 +174,13 @@ router.post('/evaluate', async (req, res) => {
       score_structure: result.scores.structure,
       score_clarity: result.scores.clarity,
       weak_areas: JSON.stringify(result.weak_areas),
+      feedback: JSON.stringify(result.feedback),
+      model_answer: result.model_answer,
     });
     return res.json({ qaPairId: id, ...result });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Failed to evaluate answer' });
-  }
-});
-
-// FR5 - Coach Agent (Day 3)
-router.post('/coach', async (req, res) => {
-  const { question, answer, evaluation, qaPairId } = req.body;
-  if (!question || !answer || !evaluation || !qaPairId) {
-    return res.status(400).json({ error: 'question, answer, evaluation, and qaPairId are required' });
-  }
-  const evaluationError = isValidEvaluation(evaluation);
-  if (evaluationError !== true) {
-    return res.status(400).json({ error: evaluationError });
-  }
-  if (!getQaPairById.get(qaPairId)) {
-    return res.status(404).json({ error: `No qa pair found with id ${qaPairId}` });
-  }
-  try {
-    const result = await coachAnswer(question, answer, evaluation);
-    updateQaPair.run(JSON.stringify(result.feedback), result.model_answer, qaPairId);
-    return res.json(result);
-  } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Failed to generate coaching feedback' });
   }
 });
 

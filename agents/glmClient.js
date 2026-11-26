@@ -8,6 +8,10 @@ require('dotenv').config();
 const ZAI_API_KEY = process.env.ZAI_API_KEY;
 const ZAI_BASE_URL = process.env.ZAI_BASE_URL || 'https://api.z.ai/api/coding/paas/v4';
 const ZAI_MODEL = process.env.ZAI_MODEL || 'glm-4.6';
+// glm-4.5-flash (the free-tier model) is a reasoning model: without this it
+// burns tokens thinking first and can leave message.content empty, breaking
+// the JSON parse. Only sent when opted in via .env.
+const ZAI_THINKING = process.env.ZAI_THINKING;
 
 /**
  * Strips markdown code fences (```json ... ``` or ``` ... ```) that GLM
@@ -26,9 +30,15 @@ function stripFences(text) {
  *
  * @param {string} systemPrompt - the agent's system prompt (role + output format)
  * @param {string} userMessage - the actual task input for this call
+ * @param {object} [options]
+ * @param {number} [options.maxTokens=1024] - cap on generated tokens; shorter
+ *   output finishes faster, so agents pass a bound that fits their JSON shape
  * @returns {Promise<object>} parsed JSON response
  */
-async function callGLM(systemPrompt, userMessage) {
+async function callGLM(systemPrompt, userMessage, options = {}) {
+  const maxTokens = Number.isInteger(options.maxTokens) && options.maxTokens > 0
+    ? options.maxTokens
+    : 1024;
   const attempt = async (extraReminder = '') => {
     const response = await fetch(`${ZAI_BASE_URL}/chat/completions`, {
       method: 'POST',
@@ -42,7 +52,9 @@ async function callGLM(systemPrompt, userMessage) {
           { role: 'system', content: systemPrompt + extraReminder },
           { role: 'user', content: userMessage }
         ],
-        temperature: 0.7
+        temperature: 0.7,
+        max_tokens: maxTokens,
+        ...(ZAI_THINKING === 'disabled' ? { thinking: { type: 'disabled' } } : {})
       })
     });
 

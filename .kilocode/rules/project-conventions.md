@@ -10,14 +10,17 @@ Read this before making any changes. These are locked conventions for the
   prompt, stop and flag it instead of doing it silently.
 
 ## Architecture
-- 4 independent agent modules in `agents/`: interviewerAgent.js,
-  evaluatorAgent.js, coachAgent.js, memoryAgent.js. Each exports one async
-  function and calls `callGLM(systemPrompt, userMessage)` from
-  `agents/glmClient.js`. Do not merge agent logic into routes or into
-  each other — keep them independently testable.
-- `agents/glmClient.js` already handles JSON fence-stripping and a single
-  retry on parse failure. Never re-implement fence-stripping or retry logic
-  elsewhere — always route GLM calls through `callGLM()`.
+- 3 agent modules in `agents/`: interviewerAgent.js, evaluatorAgent.js
+  (evaluates AND coaches in a single LLM call - the former coachAgent.js was
+  merged into it on 2025-11-25 to halve per-answer latency), memoryAgent.js.
+  Each exports one async function and calls
+  `callGLM(systemPrompt, userMessage, { maxTokens })` from
+  `agents/glmClient.js`. Do not merge agent logic into routes - keep agent
+  modules independently testable.
+- `agents/glmClient.js` already handles JSON fence-stripping, a `max_tokens`
+  cap per call, and a single retry on parse failure. Never re-implement
+  fence-stripping or retry logic elsewhere - always route GLM calls through
+  `callGLM()`.
 - Routes live in `routes/api.js` only. Keep route handlers thin: parse
   request, call the relevant agent function, handle success/error response.
   No business logic or prompt text inside route handlers.

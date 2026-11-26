@@ -20,7 +20,7 @@ Output ONLY valid JSON in this exact format, no other text:
  * @returns {Promise<{questions: Array<{id:number,type:string,question:string}>}>}
  */
 async function generateQuestions(jobDescription) {
-  return callGLM(SYSTEM_PROMPT, jobDescription);
+  return callGLM(SYSTEM_PROMPT, jobDescription, { maxTokens: 1200 });
 }
 
 module.exports = { generateQuestions };
