@@ -80,6 +80,8 @@ Read this before making any changes. These are locked conventions for the
 - Never commit unless explicitly asked; stage only the intended files.
 - Commit messages use imperative mood and match the repo style
   (e.g. `Add SQLite interview coach database`).
-- After edits, run `node --check` and `require()` the module to confirm it
-  loads before claiming success. No test framework this sprint — verify
-  endpoints manually (e.g. `curl` against localhost) when relevant.
+- After edits, run `npm test` (offline harness - validators + architecture
+  rules, no API cost), `node --check` the changed files, and `require()` the
+  module to confirm it loads before claiming success. No test framework this
+  sprint - verify endpoints manually (e.g. `curl` against localhost) when
+  relevant. Live agent-output shape checks: `npm run smoke` (costs API calls).

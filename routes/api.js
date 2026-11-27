@@ -83,6 +83,26 @@ function parseJsonObject(value) {
   }
 }
 
+// Classified LLM failures map to messages that tell the operator how to fix
+// the problem, instead of a generic 500 hiding an expired key or empty quota.
+const LLM_ERROR_MESSAGES = {
+  GLM_AUTH_FAILED: 'LLM authentication failed - check ZAI_API_KEY in .env and restart the server',
+  GLM_QUOTA_EXCEEDED: 'LLM quota exhausted - recharge the Z.ai account, or keep ZAI_MODEL on the free glm-4.5-flash',
+  GLM_TIMEOUT: 'LLM request timed out - please try again',
+  GLM_UPSTREAM_ERROR: 'LLM service unavailable - please try again shortly',
+  GLM_BAD_REQUEST: 'LLM rejected the request - check ZAI_MODEL and ZAI_BASE_URL in .env',
+  AGENT_JSON_PARSE_FAILED: 'LLM returned invalid JSON twice - please try again',
+  AGENT_OUTPUT_INVALID: 'LLM returned malformed output - please try again',
+};
+
+function sendLLMError(res, err, fallbackMessage) {
+  console.error(err);
+  if (err && err.code && LLM_ERROR_MESSAGES[err.code]) {
+    return res.status(502).json({ error: LLM_ERROR_MESSAGES[err.code] });
+  }
+  return res.status(500).json({ error: fallbackMessage });
+}
+
 // Answer-side fields merged into a question view for /api/history.
 function qaDetails(qa) {
   return {
@@ -140,8 +160,7 @@ router.post('/questions', async (req, res) => {
     });
     return res.json(persist());
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Failed to generate questions' });
+    return sendLLMError(res, err, 'Failed to generate questions');
   }
 });
 
@@ -179,8 +198,7 @@ router.post('/evaluate', async (req, res) => {
     });
     return res.json({ qaPairId: id, ...result });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Failed to evaluate answer' });
+    return sendLLMError(res, err, 'Failed to evaluate answer');
   }
 });
 
@@ -278,8 +296,7 @@ router.get('/progress', async (req, res) => {
     const fresh = getProgressCache.get();
     return res.json({ summary, computedAt: fresh.computed_at, cached: false, stale: false });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: 'Failed to summarize progress' });
+    return sendLLMError(res, err, 'Failed to summarize progress');
   }
 });
 
