@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profile - Interview Prep Coach</title>
+  <style>
+    :root {
+      --bg: #FAFAF9;
+      --surface: #FFFFFF;
+      --text-primary: #1A1A1A;
+      --text-secondary: #6B6B6B;
+      --accent: #4F46E5;
+      --accent-hover: #4338CA;
+      --border: #E5E5E5;
+      --success: #16A34A;
+      --danger: #DC2626;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      line-height: 1.6;
+    }
+
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .top-nav-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .nav-link {
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    .nav-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .container {
+      width: calc(100% - 32px);
+      max-width: 600px;
+      margin: 40px auto;
+      background: var(--surface);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 32px;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 24px;
+    }
+
+    h2 {
+      font-size: 18px;
+      font-weight: 600;
+      margin: 32px 0 16px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border);
+    }
+
+    .info-row {
+      padding: 8px 0;
+      font-size: 15px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .info-row .mini-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .role-tag {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #EEF2FF;
+      color: var(--accent);
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      font-family: inherit;
+      font-size: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+
+    button.primary {
+      display: block;
+      width: 100%;
+      padding: 10px 24px;
+      font-size: 14px;
+      font-weight: 500;
+      color: #FFFFFF;
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    button.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    button.primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .status-message {
+      display: none;
+      margin-top: 12px;
+      font-size: 13px;
+    }
+
+    .status-message.success { color: var(--success); }
+    .status-message.error { color: var(--danger); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 8px 6px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    td button {
+      padding: 4px 10px;
+      font-size: 12px;
+      color: var(--danger);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    td button:hover {
+      border-color: var(--danger);
+    }
+
+    td button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #admin-panel {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <nav class="top-nav">
+    <span class="top-nav-title">Interview Prep Coach</span>
+    <div>
+      <a href="index.html" class="nav-link">Practice</a>
+      <a href="history.html" class="nav-link" style="margin-left: 10px;">History</a>
+    </div>
+  </nav>
+
+  <main class="container">
+    <h1>Profile</h1>
+
+    <div id="profile-info">Loading profile...</div>
+
+    <h2>Update name</h2>
+    <form id="name-form">
+      <label for="name-input">Name</label>
+      <input type="text" id="name-input" placeholder="Your name">
+      <button class="primary" type="submit">Save name</button>
+      <p id="name-status" class="status-message"></p>
+    </form>
+
+    <h2>Change password</h2>
+    <form id="password-form">
+      <label for="current-password">Current password</label>
+      <input type="password" id="current-password" autocomplete="current-password">
+      <label for="new-password">New password (min 8 characters)</label>
+      <input type="password" id="new-password" autocomplete="new-password" minlength="8">
+      <button class="primary" type="submit">Change password</button>
+      <p id="password-status" class="status-message"></p>
+    </form>
+
+    <div id="admin-panel">
+      <h2>Admin - user management</h2>
+      <div id="users-table">Loading users...</div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      let currentUser = null;
+      const profileInfo = document.getElementById("profile-info");
+      const nameInput = document.getElementById("name-input");
+      const nameStatus = document.getElementById("name-status");
+      const passwordStatus = document.getElementById("password-status");
+
+      function logout() {
+        fetch("/api/auth/logout", { method: "POST" }).finally(function () {
+          window.location.href = "auth.html";
+        });
+      }
+
+      function renderProfile(data) {
+        profileInfo.innerHTML = "";
+
+        const rows = [
+          ["Name", data.user.name],
+          ["Email", data.user.email],
+        ];
+        rows.forEach(function (row) {
+          const el = document.createElement("div");
+          el.className = "info-row";
+          const label = document.createElement("span");
+          label.className = "mini-label";
+          label.textContent = row[0];
+          el.appendChild(label);
+          el.appendChild(document.createTextNode(row[1]));
+          profileInfo.appendChild(el);
+        });
+
+        const roleEl = document.createElement("div");
+        roleEl.className = "info-row";
+        const roleLabel = document.createElement("span");
+        roleLabel.className = "mini-label";
+        roleLabel.textContent = "Role";
+        roleEl.appendChild(roleLabel);
+        const roleTag = document.createElement("span");
+        roleTag.className = "role-tag";
+        roleTag.textContent = data.user.role;
+        roleEl.appendChild(roleTag);
+        profileInfo.appendChild(roleEl);
+
+        const memberEl = document.createElement("div");
+        memberEl.className = "info-row";
+        const memberLabel = document.createElement("span");
+        memberLabel.className = "mini-label";
+        memberLabel.textContent = "Member since";
+        memberEl.appendChild(memberLabel);
+        memberEl.appendChild(document.createTextNode(data.createdAt || "-"));
+        profileInfo.appendChild(memberEl);
+
+        const avg = data.stats.avgScores || {};
+        const statsEl = document.createElement("div");
+        statsEl.className = "info-row";
+        const statsLabel = document.createElement("span");
+        statsLabel.className = "mini-label";
+        statsLabel.textContent = "Your practice";
+        statsEl.appendChild(statsLabel);
+        statsEl.appendChild(document.createTextNode(
+          data.stats.sessions + " sessions, " + data.stats.answered + " answers" +
+          (avg.technical_accuracy != null
+            ? " - avg scores: " + avg.technical_accuracy + "/" + avg.structure + "/" + avg.clarity
+            : "")
+        ));
+        profileInfo.appendChild(statsEl);
+
+        nameInput.value = data.user.name;
+      }
+
+      async function loadUsers() {
+        const container = document.getElementById("users-table");
+        try {
+          const response = await fetch("/api/admin/users");
+          if (response.status === 401 || response.status === 403) {
+            window.location.href = "auth.html";
+            return;
+          }
+          if (!response.ok) {
+            throw new Error("Request failed (" + response.status + ")");
+          }
+          const data = await response.json();
+
+          container.innerHTML = "";
+          const table = document.createElement("table");
+          table.innerHTML = "<tr><th>Name</th><th>Email</th><th>Role</th><th>Sessions</th><th></th></tr>";
+
+          (data.users || []).forEach(function (user) {
+            const tr = document.createElement("tr");
+
+            [user.name, user.email, user.role, String(user.session_count)].forEach(function (value) {
+              const td = document.createElement("td");
+              td.textContent = value;
+              tr.appendChild(td);
+            });
+
+            const actionTd = document.createElement("td");
+            const delBtn = document.createElement("button");
+            delBtn.textContent = "Delete";
+            if (user.role === "admin" || user.id === currentUser.id) {
+              delBtn.disabled = true;
+              delBtn.title = user.role === "admin"
+                ? "Admin accounts cannot be deleted"
+                : "You cannot delete your own account here";
+            } else {
+              delBtn.addEventListener("click", async function () {
+                if (!window.confirm("Delete " + user.email + " and all their practice data?")) {
+                  return;
+                }
+                delBtn.disabled = true;
+                try {
+                  const resp = await fetch("/api/admin/users/" + user.id, { method: "DELETE" });
+                  if (!resp.ok) {
+                    const errData = await resp.json().catch(function () { return {}; });
+                    window.alert(errData.error || "Delete failed (" + resp.status + ")");
+                  }
+                  loadUsers();
+                } catch (err) {
+                  window.alert("Delete failed: " + err.message);
+                  loadUsers();
+                }
+              });
+            }
+            actionTd.appendChild(delBtn);
+            tr.appendChild(actionTd);
+            table.appendChild(tr);
+          });
+
+          container.appendChild(table);
+        } catch (err) {
+          container.textContent = "Could not load users - " + err.message;
+        }
+      }
+
+      function showStatus(el, message, ok) {
+        el.textContent = message;
+        el.className = "status-message " + (ok ? "success" : "error");
+        el.style.display = "block";
+        setTimeout(function () { el.style.display = "none"; }, 4000);
+      }
+
+      (async function init() {
+        try {
+          const response = await fetch("/api/auth/me");
+          if (response.status === 401) {
+            window.location.href = "auth.html";
+            return;
+          }
+          const me = await response.json();
+          currentUser = me.user;
+
+          const profileResponse = await fetch("/api/auth/profile");
+          if (!profileResponse.ok) {
+            throw new Error("Request failed (" + profileResponse.status + ")");
+          }
+          const data = await profileResponse.json();
+          renderProfile(data);
+
+          if (currentUser.role === "admin") {
+            document.getElementById("admin-panel").style.display = "block";
+            loadUsers();
+          }
+        } catch (err) {
+          console.error("Profile load failed:", err);
+          profileInfo.textContent = "Could not load profile - please try again";
+        }
+      })();
+
+      document.getElementById("name-form").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const name = nameInput.value.trim();
+        if (!name) {
+          showStatus(nameStatus, "Name cannot be empty", false);
+          return;
+        }
+        try {
+          const response = await fetch("/api/auth/profile", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name })
+          });
+          const data = await response.json().catch(function () { return {}; });
+          if (!response.ok) {
+            showStatus(nameStatus, data.error || "Update failed (" + response.status + ")", false);
+            return;
+          }
+          currentUser.name = data.user.name;
+          showStatus(nameStatus, "Name updated", true);
+        } catch (err) {
+          showStatus(nameStatus, "Update failed: " + err.message, false);
+        }
+      });
+
+      document.getElementById("password-form").addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const currentPassword = document.getElementById("current-password").value;
+        const newPassword = document.getElementById("new-password").value;
+        if (!currentPassword || newPassword.length < 8) {
+          showStatus(passwordStatus, "New password must be at least 8 characters", false);
+          return;
+        }
+        try {
+          const response = await fetch("/api/auth/profile/password", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ currentPassword, newPassword })
+          });
+          const data = await response.json().catch(function () { return {}; });
+          if (!response.ok) {
+            showStatus(passwordStatus, data.error || "Change failed (" + response.status + ")", false);
+            return;
+          }
+          document.getElementById("current-password").value = "";
+          document.getElementById("new-password").value = "";
+          showStatus(passwordStatus, "Password changed", true);
+        } catch (err) {
+          showStatus(passwordStatus, "Change failed: " + err.message, false);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

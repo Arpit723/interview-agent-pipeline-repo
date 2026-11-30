@@ -48,7 +48,13 @@
       font-weight: 600;
     }
 
-    #history-link {
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-link {
       padding: 6px 14px;
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -57,9 +63,44 @@
       font-size: 13px;
     }
 
-    #history-link:hover {
+    .nav-link:hover {
       border-color: var(--accent);
       color: var(--accent);
+    }
+
+    .user-chip {
+      font-size: 13px;
+      color: var(--text-secondary);
+      max-width: 220px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .role-tag {
+      display: inline-block;
+      padding: 1px 8px;
+      margin-left: 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #EEF2FF;
+      color: var(--accent);
+    }
+
+    #logout-btn {
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    #logout-btn:hover {
+      border-color: var(--danger);
+      color: var(--danger);
     }
 
     .container {
@@ -395,7 +436,12 @@
 <body>
   <nav class="top-nav">
     <span class="top-nav-title">Interview Prep Coach</span>
-    <a href="history.html" target="_blank" id="history-link">History</a>
+    <div class="nav-right">
+      <span id="user-chip" class="user-chip"></span>
+      <a href="history.html" id="history-link" class="nav-link">History</a>
+      <a href="profile.html" id="profile-link" class="nav-link">Profile</a>
+      <button id="logout-btn">Logout</button>
+    </div>
   </nav>
 
   <main id="screen-setup" class="container">
@@ -762,6 +808,7 @@
 
         try {
           const response = await fetch("/api/progress");
+          if (redirectIfUnauthorized(response)) return;
           if (!response.ok) {
             throw new Error("Request failed (" + response.status + ")");
           }
@@ -781,6 +828,44 @@
       hide(screenQuestion);
       hide(screenFeedback);
       hide(screenSummary);
+
+      // Auth gate: send visitors without a live session to the login page,
+      // and show who is logged in on everyone else.
+      (async function initAuth() {
+        try {
+          const response = await fetch("/api/auth/me");
+          if (response.status === 401) {
+            window.location.href = "auth.html";
+            return;
+          }
+          const data = await response.json();
+          const chip = document.getElementById("user-chip");
+          chip.textContent = data.user.name;
+          const roleTag = document.createElement("span");
+          roleTag.className = "role-tag";
+          roleTag.textContent = data.user.role;
+          chip.appendChild(roleTag);
+        } catch (err) {
+          console.error("Auth check failed:", err);
+        }
+      })();
+
+      document.getElementById("logout-btn").addEventListener("click", async function () {
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } catch (err) {
+          console.error("Logout failed:", err);
+        }
+        window.location.href = "auth.html";
+      });
+
+      function redirectIfUnauthorized(response) {
+        if (response.status === 401) {
+          window.location.href = "auth.html";
+          return true;
+        }
+        return false;
+      }
 
       generateBtn.addEventListener("click", async function () {
         hideError("screen-setup");
@@ -805,6 +890,7 @@
             body: JSON.stringify({ jobDescription: jobDescription })
           });
 
+          if (redirectIfUnauthorized(response)) return;
           if (!response.ok) {
             const errorText = await response.text();
             throw new Error("Request failed (" + response.status + "): " + errorText);
@@ -868,6 +954,7 @@
             })
           });
 
+          if (redirectIfUnauthorized(response)) return;
           if (!response.ok) {
             const errorText = await response.text();
             throw new Error("Evaluate failed (" + response.status + "): " + errorText);

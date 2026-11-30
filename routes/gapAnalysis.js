@@ -1,9 +1,12 @@
-// routes/gapAnalysis.js - POST /api/gap-analysis
+// routes/gapAnalysis.js - POST /api/gap-analysis (login required)
 const express = require("express");
 const { analyzeGap } = require("../agents/gapAnalyst");
+const { requireAuth } = require("../lib/auth");
 
 module.exports = function createGapAnalysisRouter(deps = {}) {
   const router = express.Router();
+
+  router.use(requireAuth);
 
   router.post("/", async (req, res) => {
     const { jd, cv } = req.body || {};

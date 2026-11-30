@@ -13,22 +13,35 @@ const { evaluateAnswer } = require('../agents/evaluatorAgent');
 const { summarizeProgress } = require('../agents/memoryAgent');
 
 const db = require('../db/init');
+const { requireAuth } = require('../lib/auth');
 
-const insertSession = db.prepare('INSERT INTO sessions (job_description) VALUES (?)');
+// Everything in this router needs a logged-in account.
+router.use(requireAuth);
+
+const insertSession = db.prepare('INSERT INTO sessions (job_description, user_id) VALUES (?, ?)');
 const insertQuestion = db.prepare(`
   INSERT INTO questions (session_id, position, question_type, question)
   VALUES (@session_id, @position, @question_type, @question)
 `);
 const getQuestionById = db.prepare('SELECT * FROM questions WHERE id = ?');
+const getSessionById = db.prepare('SELECT * FROM sessions WHERE id = ?');
+const getSessionOwnerEmail = db.prepare('SELECT email FROM users WHERE id = ?');
 const getAllSessions = db.prepare('SELECT * FROM sessions ORDER BY id DESC');
+const getSessionsByUser = db.prepare('SELECT * FROM sessions WHERE user_id = ? ORDER BY id DESC');
 const getQuestionsBySession = db.prepare('SELECT * FROM questions WHERE session_id = ? ORDER BY position');
 const getAllQaPairs = db.prepare('SELECT * FROM qa_pairs');
+const getQaPairsByUser = db.prepare(`
+  SELECT * FROM qa_pairs WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)
+`);
 const getQaCount = db.prepare('SELECT COUNT(*) AS count FROM qa_pairs');
-const getProgressCache = db.prepare('SELECT * FROM progress_cache WHERE id = 1');
+const getQaCountByUser = db.prepare(`
+  SELECT COUNT(*) AS count FROM qa_pairs WHERE session_id IN (SELECT id FROM sessions WHERE user_id = ?)
+`);
+const getProgressCache = db.prepare('SELECT * FROM progress_cache WHERE user_id = ?');
 const upsertProgressCache = db.prepare(`
-  INSERT INTO progress_cache (id, summary, qa_count, computed_at)
-  VALUES (1, ?, ?, datetime('now'))
-  ON CONFLICT(id) DO UPDATE SET
+  INSERT INTO progress_cache (user_id, summary, qa_count, computed_at)
+  VALUES (?, ?, ?, datetime('now'))
+  ON CONFLICT(user_id) DO UPDATE SET
     summary = excluded.summary,
     qa_count = excluded.qa_count,
     computed_at = excluded.computed_at
@@ -118,15 +131,15 @@ function qaDetails(qa) {
   };
 }
 
-function buildProgressView() {
-  const cached = getProgressCache.get();
+function buildProgressView(userId, totalCount) {
+  const cached = getProgressCache.get(userId);
   if (!cached) {
     return null;
   }
   return {
     summary: parseJsonObject(cached.summary),
     computedAt: cached.computed_at,
-    stale: cached.qa_count !== getQaCount.get().count,
+    stale: cached.qa_count !== totalCount,
   };
 }
 
@@ -143,7 +156,7 @@ router.post('/questions', async (req, res) => {
       throw new Error('Interviewer agent returned no questions');
     }
     const persist = db.transaction(() => {
-      const sessionInfo = insertSession.run(jobDescription);
+      const sessionInfo = insertSession.run(jobDescription, req.user.id);
       const sessionId = Number(sessionInfo.lastInsertRowid);
       const questions = result.questions.map((q, index) => {
         const type = typeof q.type === 'string' && q.type ? q.type : 'technical';
@@ -181,6 +194,10 @@ router.post('/evaluate', async (req, res) => {
   if (!question) {
     return res.status(404).json({ error: `No question found with id ${questionId}` });
   }
+  const owningSession = getSessionById.get(question.session_id);
+  if (!owningSession || (owningSession.user_id !== req.user.id && req.user.role !== 'admin')) {
+    return res.status(403).json({ error: 'This question belongs to another account' });
+  }
   try {
     const result = await evaluateAnswer(question.question, answer);
     const { id } = upsertQaPair.get({
@@ -202,11 +219,17 @@ router.post('/evaluate', async (req, res) => {
   }
 });
 
-// FR7 - Session history. Pure DB read (no LLM): sessions with their persisted
-// questions, answered or not, plus the cached progress summary if one exists.
+// FR7 - Session history. Pure DB read (no LLM): the account's own sessions
+// (all users' sessions for admins, each tagged with its owner email), with
+// their persisted questions, answered or not, plus the cached progress
+// summary if one exists.
 router.get('/history', (req, res) => {
   try {
-    const qaRows = getAllQaPairs.all();
+    const isAdmin = req.user.role === 'admin';
+    const sessions = isAdmin ? getAllSessions.all() : getSessionsByUser.all(req.user.id);
+    const sessionIds = new Set(sessions.map((s) => s.id));
+
+    const qaRows = getAllQaPairs.all().filter((row) => sessionIds.has(row.session_id));
     const qaByQuestionId = new Map();
     const legacyQaBySessionId = new Map();
     for (const row of qaRows) {
@@ -220,7 +243,19 @@ router.get('/history', (req, res) => {
       }
     }
 
-    const sessions = getAllSessions.all().map((session) => {
+    const ownerEmailCache = new Map();
+    const ownerEmail = (userId) => {
+      if (userId == null) {
+        return null;
+      }
+      if (!ownerEmailCache.has(userId)) {
+        const row = getSessionOwnerEmail.get(userId);
+        ownerEmailCache.set(userId, row ? row.email : null);
+      }
+      return ownerEmailCache.get(userId);
+    };
+
+    const view = sessions.map((session) => {
       const questions = getQuestionsBySession.all(session.id).map((q) => {
         const qa = qaByQuestionId.get(q.id);
         return {
@@ -245,25 +280,29 @@ router.get('/history', (req, res) => {
         sessionId: session.id,
         jobDescription: session.job_description,
         createdAt: session.created_at,
+        ...(isAdmin ? { ownerEmail: ownerEmail(session.user_id) } : {}),
         questions: questions.concat(legacy),
       };
     });
 
-    if (sessions.length === 0) {
+    const qaCount = isAdmin ? getQaCount.get().count : getQaCountByUser.get(req.user.id).count;
+    if (view.length === 0) {
       return res.json({ message: 'No sessions yet', sessions: [], progress: null });
     }
-    return res.json({ sessions, progress: buildProgressView() });
+    return res.json({ sessions: view, progress: buildProgressView(req.user.id, qaCount) });
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Failed to load session history' });
   }
 });
 
-// FR7 - Memory Agent, run only on demand. Serves the cached summary unless
-// new answers have arrived since it was computed.
+// FR7 - Memory Agent, run only on demand. Serves the account's cached summary
+// unless new answers have arrived since it was computed.
 router.get('/progress', async (req, res) => {
   try {
-    const qaCount = getQaCount.get().count;
+    const isAdmin = req.user.role === 'admin';
+    const rows = isAdmin ? getAllQaPairs.all() : getQaPairsByUser.all(req.user.id);
+    const qaCount = isAdmin ? getQaCount.get().count : getQaCountByUser.get(req.user.id).count;
     if (qaCount === 0) {
       return res.json({
         summary: null,
@@ -273,7 +312,7 @@ router.get('/progress', async (req, res) => {
         stale: false,
       });
     }
-    const cached = getProgressCache.get();
+    const cached = getProgressCache.get(req.user.id);
     if (cached && cached.qa_count === qaCount) {
       return res.json({
         summary: parseJsonObject(cached.summary),
@@ -282,7 +321,6 @@ router.get('/progress', async (req, res) => {
         stale: false,
       });
     }
-    const rows = getAllQaPairs.all();
     const pastSessions = rows.map((row) => ({
       scores: {
         technical_accuracy: row.score_technical,
@@ -292,8 +330,8 @@ router.get('/progress', async (req, res) => {
       weak_areas: parseJsonArray(row.weak_areas),
     }));
     const summary = await summarizeProgress(pastSessions);
-    upsertProgressCache.run(JSON.stringify(summary), qaCount);
-    const fresh = getProgressCache.get();
+    upsertProgressCache.run(req.user.id, JSON.stringify(summary), qaCount);
+    const fresh = getProgressCache.get(req.user.id);
     return res.json({ summary, computedAt: fresh.computed_at, cached: false, stale: false });
   } catch (err) {
     return sendLLMError(res, err, 'Failed to summarize progress');

@@ -1,0 +1,40 @@
+{
+  "project": "interview-prep-coach",
+  "description": "JD -> personalized mock interview loop with scoring, coaching, cross-session memory, and CV/JD gap analysis. Multi-user with admin/user roles.",
+  "rules": [
+    "Exactly one feature in_progress at a time.",
+    "A feature is done only when npm test passes AND the change is verified (curl flow for endpoints, npm run smoke for prompt changes).",
+    "Never mark done without updating PROGRESS.md with how it was verified.",
+    "Do not reorder or rewrite history in this file; append corrections as new entries."
+  ],
+  "features": [
+    { "id": "F01", "name": "JD -> 5 personalized questions (interviewer agent)", "status": "done" },
+    { "id": "F02", "name": "Evaluate + coach merged into one LLM call with max_tokens caps", "status": "done" },
+    { "id": "F03", "name": "Generated questions persisted; sessions survive refresh; history shows unanswered", "status": "done" },
+    { "id": "F04", "name": "Idempotent answers (question_id unique index + ON CONFLICT upsert)", "status": "done" },
+    { "id": "F05", "name": "Session history page (pure DB, no LLM)", "status": "done" },
+    { "id": "F06", "name": "Per-user progress analysis, on-demand button, cache per user", "status": "done" },
+    { "id": "F07", "name": "Voice answer input (Web Speech API)", "status": "done" },
+    { "id": "F08", "name": "CV vs JD gap analysis endpoint", "status": "done" },
+    { "id": "F09", "name": "LLM client hardening: timeout, classified errors, fail-fast auth/quota, one informed retry", "status": "done" },
+    { "id": "F10", "name": "Offline test harness (npm test): validators + architecture rules, zero API cost", "status": "done" },
+    { "id": "F11", "name": "Auth: signup/login/logout, cookie sessions, scrypt hashing", "status": "done" },
+    { "id": "F12", "name": "Profile page: stats, rename, password change", "status": "done" },
+    { "id": "F13", "name": "Role-based access: admin sees all sessions + user management; per-user scoping everywhere", "status": "done" },
+    { "id": "F14", "name": "Harness files: AGENTS.md, feature_list.json, PROGRESS.md, DECISIONS.md, init.sh", "status": "done" },
+    { "id": "F15", "name": "Rate limiting: login/signup brute-force guard + per-user LLM call budget", "status": "planned" },
+    { "id": "F16", "name": "Input length caps on /api/questions (match gap-analysis 30-20000 validation)", "status": "planned" },
+    { "id": "F17", "name": "Unify agents/glmClient.js and llm/glm.js into one client (JSON mode everywhere)", "status": "planned" },
+    { "id": "F18", "name": "Memory agent windowing (last ~30 answers + recursive summary) - unbounded history is a token bomb", "status": "planned" },
+    { "id": "F19", "name": "Progress cache invalidation by content hash, not count-only (re-answers go stale today)", "status": "planned" },
+    { "id": "F20", "name": "llm_calls observability table (agent, model, latency, tokens, error)", "status": "planned" },
+    { "id": "F21", "name": "Eval harness: golden set + LLM-as-judge + evaluator score variance", "status": "planned" },
+    { "id": "F22", "name": "Deployment: Dockerfile + one hosted URL; Secure cookie flag behind TLS", "status": "planned" },
+    { "id": "F23", "name": "SSE streaming for feedback rendering", "status": "planned" },
+    { "id": "F24", "name": "Per-agent model override (cheap model for questions, strong for evaluation)", "status": "planned" },
+    { "id": "F25", "name": "Prompt-injection hardening: delimit untrusted JD/answer input, data-not-instructions system lines", "status": "planned" },
+    { "id": "F26", "name": "Git hygiene: untrack db/*.db*, .DS_Store, .kilo/", "status": "planned" },
+    { "id": "F27", "name": "SwiftUI iOS client on the same API", "status": "planned" },
+    { "id": "F28", "name": "Resume RAG (sqlite-vec) so coach model answers cite the user's real projects", "status": "planned" }
+  ]
+}

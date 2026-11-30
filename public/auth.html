@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in - Interview Prep Coach</title>
+  <style>
+    :root {
+      --bg: #FAFAF9;
+      --surface: #FFFFFF;
+      --text-primary: #1A1A1A;
+      --text-secondary: #6B6B6B;
+      --accent: #4F46E5;
+      --accent-hover: #4338CA;
+      --border: #E5E5E5;
+      --danger: #DC2626;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(0,0,0,0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text-primary);
+      line-height: 1.6;
+    }
+
+    .container {
+      width: calc(100% - 32px);
+      max-width: 420px;
+      margin: 60px auto;
+      background: var(--surface);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 32px;
+    }
+
+    h1 {
+      font-size: 24px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    .subtitle {
+      font-size: 14px;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+    }
+
+    .tabs {
+      display: flex;
+      margin-bottom: 24px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+
+    .tab {
+      flex: 1;
+      padding: 10px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      background: var(--surface);
+      border: none;
+      color: var(--text-secondary);
+    }
+
+    .tab.active {
+      background: var(--accent);
+      color: #FFFFFF;
+    }
+
+    label {
+      display: block;
+      font-size: 14px;
+      font-weight: 500;
+      margin-bottom: 6px;
+    }
+
+    input {
+      width: 100%;
+      padding: 12px;
+      font-family: inherit;
+      font-size: 15px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 16px;
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    }
+
+    #submit-btn {
+      display: block;
+      width: 100%;
+      padding: 12px 24px;
+      font-size: 15px;
+      font-weight: 500;
+      color: #FFFFFF;
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    #submit-btn:hover {
+      background: var(--accent-hover);
+    }
+
+    .btn-loading {
+      position: relative;
+      color: transparent !important;
+      pointer-events: none;
+    }
+
+    .btn-loading::after {
+      content: "";
+      position: absolute;
+      width: 16px;
+      height: 16px;
+      top: 50%;
+      left: 50%;
+      margin: -8px 0 0 -8px;
+      border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: btn-spin 0.6s linear infinite;
+    }
+
+    @keyframes btn-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .error-banner {
+      display: none;
+      background: #FEF2F2;
+      color: var(--danger);
+      border: 1px solid #FCA5A5;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 16px;
+      font-size: 14px;
+    }
+
+    .hint {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      border-top: 1px solid var(--border);
+      padding-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <h1>Interview Prep Coach</h1>
+    <p class="subtitle">Sign in to practice and track your progress</p>
+
+    <div class="error-banner" id="error-banner"></div>
+
+    <div class="tabs">
+      <button class="tab active" id="tab-login">Log in</button>
+      <button class="tab" id="tab-signup">Sign up</button>
+    </div>
+
+    <form id="auth-form">
+      <div id="name-field" style="display: none;">
+        <label for="name">Name</label>
+        <input type="text" id="name" placeholder="Your name" autocomplete="name">
+      </div>
+
+      <label for="email">Email</label>
+      <input type="email" id="email" placeholder="you@example.com" autocomplete="email" required>
+
+      <label for="password">Password</label>
+      <input type="password" id="password" placeholder="At least 8 characters" autocomplete="current-password" required minlength="8">
+
+      <button id="submit-btn" type="submit">Log in</button>
+    </form>
+
+    <p class="hint">Default admin account: admin@interviewcoach.local / Admin@12345 - change the password from the Profile page after logging in.</p>
+  </main>
+
+  <script>
+    (function () {
+      "use strict";
+
+      let mode = "login";
+      const tabLogin = document.getElementById("tab-login");
+      const tabSignup = document.getElementById("tab-signup");
+      const nameField = document.getElementById("name-field");
+      const nameInput = document.getElementById("name");
+      const emailInput = document.getElementById("email");
+      const passwordInput = document.getElementById("password");
+      const submitBtn = document.getElementById("submit-btn");
+      const errorBanner = document.getElementById("error-banner");
+      const form = document.getElementById("auth-form");
+
+      // Already logged in? Go straight to the app.
+      (async function () {
+        try {
+          const response = await fetch("/api/auth/me");
+          if (response.ok) {
+            window.location.href = "index.html";
+          }
+        } catch (err) {
+          /* not logged in - stay here */
+        }
+      })();
+
+      function setMode(next) {
+        mode = next;
+        tabLogin.classList.toggle("active", mode === "login");
+        tabSignup.classList.toggle("active", mode === "signup");
+        nameField.style.display = mode === "signup" ? "block" : "none";
+        nameInput.required = mode === "signup";
+        submitBtn.textContent = mode === "signup" ? "Create account" : "Log in";
+        errorBanner.style.display = "none";
+      }
+
+      tabLogin.addEventListener("click", function () { setMode("login"); });
+      tabSignup.addEventListener("click", function () { setMode("signup"); });
+
+      form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        errorBanner.style.display = "none";
+
+        const email = emailInput.value.trim();
+        const password = passwordInput.value;
+        if (!email || !password) {
+          errorBanner.textContent = "Email and password are required";
+          errorBanner.style.display = "block";
+          return;
+        }
+
+        const body = mode === "signup"
+          ? { name: nameInput.value.trim(), email, password }
+          : { email, password };
+
+        submitBtn.disabled = true;
+        submitBtn.classList.add("btn-loading");
+
+        try {
+          const response = await fetch("/api/auth/" + mode, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+
+          const data = await response.json().catch(function () { return {}; });
+
+          if (!response.ok) {
+            errorBanner.textContent = data.error || ("Request failed (" + response.status + ")");
+            errorBanner.style.display = "block";
+            return;
+          }
+
+          window.location.href = "index.html";
+        } catch (err) {
+          console.error("Auth request failed:", err);
+          errorBanner.textContent = "Could not reach the server - is it running?";
+          errorBanner.style.display = "block";
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.classList.remove("btn-loading");
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

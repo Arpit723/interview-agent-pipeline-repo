@@ -1,12 +1,14 @@
 -- schema.sql
 -- Applied by db/init.js on every start (CREATE TABLE IF NOT EXISTS is
--- idempotent). Matches SRS Section 8, extended with question persistence
--- and the progress-summary cache.
+-- idempotent). Matches SRS Section 8, extended with question persistence,
+-- the per-user progress-summary cache, and users/auth.
 
 CREATE TABLE IF NOT EXISTS sessions (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   job_description TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  user_id INTEGER,             -- owner; NULL only for rows created before logins existed
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
 -- The 5 questions generated for a session are persisted here so a session's
@@ -38,11 +40,31 @@ CREATE TABLE IF NOT EXISTS qa_pairs (
   FOREIGN KEY (question_id) REFERENCES questions(id)
 );
 
--- Single-row cache for the memory agent's cross-session summary, so
--- GET /progress only calls the LLM when new answers exist.
+-- Per-user cache for the memory agent's cross-session summary, so
+-- GET /progress only calls the LLM when that user's answer count changed.
 CREATE TABLE IF NOT EXISTS progress_cache (
-  id INTEGER PRIMARY KEY CHECK (id = 1),
+  user_id INTEGER PRIMARY KEY,
   summary TEXT NOT NULL,       -- JSON object returned by the memory agent
-  qa_count INTEGER NOT NULL,   -- qa_pairs row count when the summary was computed
-  computed_at TEXT NOT NULL DEFAULT (datetime('now'))
+  qa_count INTEGER NOT NULL,   -- user's qa_pairs row count when the summary was computed
+  computed_at TEXT NOT NULL DEFAULT (datetime('now')),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+-- Accounts. Roles: 'admin' (manages users, sees all sessions) | 'user'.
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,  -- scrypt:<salt>:<hash> (see lib/passwords.js)
+  role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+-- Server-side login sessions; the browser only holds the opaque token.
+CREATE TABLE IF NOT EXISTS auth_sessions (
+  token TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id)
 );

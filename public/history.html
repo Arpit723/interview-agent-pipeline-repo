@@ -26,6 +26,83 @@
       padding: 0;
     }
 
+    .top-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      width: 100%;
+      padding: 12px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+
+    .top-nav-title {
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    .nav-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .nav-link {
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text-primary);
+      text-decoration: none;
+      font-size: 13px;
+    }
+
+    .nav-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .user-chip {
+      font-size: 13px;
+      color: var(--text-secondary);
+      max-width: 220px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .role-tag {
+      display: inline-block;
+      padding: 1px 8px;
+      margin-left: 6px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #EEF2FF;
+      color: var(--accent);
+    }
+
+    #logout-btn {
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--surface);
+      color: var(--text-primary);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    #logout-btn:hover {
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .owner-email {
+      font-size: 12px;
+      color: var(--accent);
+      margin-bottom: 2px;
+    }
+
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       background: var(--bg);
@@ -221,6 +298,16 @@
   </style>
 </head>
 <body>
+  <nav class="top-nav">
+    <span class="top-nav-title">Interview Prep Coach</span>
+    <div class="nav-right">
+      <span id="user-chip" class="user-chip"></span>
+      <a href="index.html" class="nav-link">Practice</a>
+      <a href="profile.html" class="nav-link">Profile</a>
+      <button id="logout-btn">Logout</button>
+    </div>
+  </nav>
+
   <main class="container">
     <h1>Session History</h1>
 
@@ -235,13 +322,42 @@
   </main>
 
   <script>
-    (function () {
+   (function () {
       "use strict";
 
       const historyContent = document.getElementById("history-content");
       const sessionsList = document.getElementById("sessions-list");
       const analyzeBtn = document.getElementById("analyze-btn");
       const analyzeLoading = document.getElementById("analyze-loading");
+
+      // Auth gate: send visitors without a live session to the login page.
+      (async function initAuth() {
+        try {
+          const response = await fetch("/api/auth/me");
+          if (response.status === 401) {
+            window.location.href = "auth.html";
+            return;
+          }
+          const data = await response.json();
+          const chip = document.getElementById("user-chip");
+          chip.textContent = data.user.name;
+          const roleTag = document.createElement("span");
+          roleTag.className = "role-tag";
+          roleTag.textContent = data.user.role;
+          chip.appendChild(roleTag);
+        } catch (err) {
+          console.error("Auth check failed:", err);
+        }
+      })();
+
+      document.getElementById("logout-btn").addEventListener("click", async function () {
+        try {
+          await fetch("/api/auth/logout", { method: "POST" });
+        } catch (err) {
+          console.error("Logout failed:", err);
+        }
+        window.location.href = "auth.html";
+      });
 
       function show(el) {
         el.style.display = "block";
@@ -404,6 +520,13 @@
           label.textContent = jd.length > 80 ? jd.slice(0, 80) + "..." : jd;
           block.appendChild(label);
 
+          if (session.ownerEmail) {
+            const owner = document.createElement("div");
+            owner.className = "owner-email";
+            owner.textContent = "by " + session.ownerEmail;
+            block.appendChild(owner);
+          }
+
           const date = document.createElement("div");
           date.className = "session-date";
           date.textContent = session.createdAt;
@@ -424,6 +547,10 @@
 
         try {
           const response = await fetch("/api/progress");
+          if (response.status === 401) {
+            window.location.href = "auth.html";
+            return;
+          }
           if (!response.ok) {
             throw new Error("Request failed (" + response.status + ")");
           }
@@ -443,6 +570,10 @@
       (async function load() {
         try {
           const response = await fetch("/api/history");
+          if (response.status === 401) {
+            window.location.href = "auth.html";
+            return;
+          }
           if (!response.ok) {
             throw new Error("Request failed (" + response.status + ")");
           }
