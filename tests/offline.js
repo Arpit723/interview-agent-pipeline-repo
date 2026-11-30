@@ -6,8 +6,8 @@
 //
 // Harness rules enforced here (see .kilocode/rules/project-conventions.md):
 // - Agent output contracts: validators coerce safe drift and reject garbage.
-// - All GLM traffic goes through agents/glmClient.js - no other file talks
-//   to api.z.ai or calls fetch against the LLM.
+// - All GLM traffic goes through agents/glmClient.js or the JSON helper
+//   llm/glm.js - no other file talks to api.z.ai or calls fetch against the LLM.
 // - Every agent prompt demands raw JSON output (callGLM's parser depends on it).
 // - coachAgent stays merged into evaluatorAgent - no one re-requires it.
 // - glmClient bounds its runtime (fetch timeout) instead of hanging forever.
@@ -101,6 +101,8 @@ const SOURCE_FILES = [
   'agents/interviewerAgent.js',
   'agents/memoryAgent.js',
   'agents/output-utils.js',
+  'llm/glm.js',
+  'agents/gapAnalyst.js',
   'db/init.js',
   'test-agents.js',
 ];
@@ -109,13 +111,14 @@ function readRepo(relPath) {
   return fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
 }
 
-check('architecture: api.z.ai is referenced only inside glmClient.js', () => {
+check('architecture: api.z.ai is referenced only inside the LLM clients', () => {
+  const LLM_CLIENTS = ['agents/glmClient.js', 'llm/glm.js'];
   for (const file of SOURCE_FILES) {
-    if (file === 'agents/glmClient.js') continue;
+    if (LLM_CLIENTS.includes(file)) continue;
     assert.strictEqual(
       readRepo(file).includes('api.z.ai'),
       false,
-      `${file} references api.z.ai directly - route LLM calls through agents/glmClient.js`
+      `${file} references api.z.ai directly - route LLM calls through agents/glmClient.js or llm/glm.js`
     );
   }
 });

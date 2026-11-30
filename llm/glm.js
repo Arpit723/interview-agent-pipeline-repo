@@ -1,7 +1,9 @@
 // llm/glm.js - shared helper for Z.ai GLM calls that must return JSON.
-// Uses Node 18+ built-in fetch. Key and model come from environment variables.
-const BASE_URL = process.env.Z_AI_BASE_URL || "https://api.z.ai/api/paas/v4";
-const TIMEOUT_MS = Number(process.env.Z_AI_TIMEOUT_MS || 30000);
+// Uses Node 18+ built-in fetch. Reads the same .env variables as
+// agents/glmClient.js (ZAI_API_KEY / ZAI_BASE_URL / ZAI_MODEL) so the key
+// and endpoint are configured in exactly one place.
+const BASE_URL = process.env.ZAI_BASE_URL || 'https://api.z.ai/api/coding/paas/v4';
+const TIMEOUT_MS = Number(process.env.ZAI_TIMEOUT_MS) || 45000;
 
 class GlmError extends Error {
   constructor(message, status) {
@@ -19,10 +21,10 @@ async function callOnce({ system, user }) {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bearer ${process.env.Z_AI_API_KEY}`,
+        Authorization: `Bearer ${process.env.ZAI_API_KEY}`,
       },
       body: JSON.stringify({
-        model: process.env.Z_AI_MODEL || "glm-5.3",
+        model: process.env.ZAI_MODEL || 'glm-4.6',
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
