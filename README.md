@@ -1,9 +1,46 @@
-# interview-agent-pipeline-repo
+# Interview Prep 🎯
 
-Turns a pasted job description into a personalized mock interview loop:
-generate questions → evaluate + coach your answer (one LLM call) → remember
-your weak spots across sessions. Built as a 7-day sprint project to learn
-prompt chaining / structured output / multi-agent design.
+**Paste a job description → get a personalized AI mock interview → get scored, coached, and remembered.**
+
+[**Interview Prep**](https://github.com/Arpit723/interview-agent-pipeline-repo) is a multi-agent web app built with Node.js/Express, the GLM API (Z.ai), and SQLite. Four specialized LLM agents work as a pipeline: an **interviewer** generates questions from a real job description, an **evaluator + coach** scores your answer and tells you how to improve, a **memory agent** tracks your weak spots across sessions, and a **gap analyst** compares your CV against a target JD before you even apply.
+
+## Screenshots
+
+**1 — Paste a real job description** (the interviewer agent generates 5 tailored questions)
+
+![Paste a job description](docs/screenshots/01-job-description.png)
+
+**2 — Answer by voice or keyboard**
+
+![Generated question with mic input](docs/screenshots/03-speak-answer.png)
+
+**3 — Instant scored feedback: 3 scores, weak-area tags, coach notes, and a model answer**
+
+![Scored feedback with model answer](docs/screenshots/05-feedback.png)
+
+**4 — Cross-session memory: recurring weak areas, trend, and a recommendation**
+
+![Session history and progress analysis](docs/screenshots/06-progress.png)
+
+## Features
+
+- **JD → personalized interview loop** — questions reference the actual stack and domain from the pasted job description (e.g. *"MVVM + Combine for an airline booking flow"* for an iOS role).
+- **Structured scoring** — Technical Accuracy / Structure / Clarity (0–10), weak-area tags, bullet coach feedback, and a model answer for every response.
+- **Voice input** — dictate answers with the Web Speech API, the way you'd actually talk in an interview.
+- **Session history** — every question, answer, score, and feedback is persisted in SQLite; nothing is lost on refresh.
+- **Progress analysis on demand** — recurring weak areas + trend + recommendation, cached and recomputed only when the answer count changes (no wasted API calls).
+- **CV ↔ JD gap analysis** — paste your CV and a target JD to get your top missing skills before practicing.
+- **Fail loudly, not vaguely** — LLM failures surface as actionable messages (auth / quota / timeout / bad JSON) instead of a generic 500.
+
+## Tech stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Node.js, Express |
+| LLM | GLM via Z.ai API (OpenAI-compatible `/chat/completions`, JSON mode) |
+| Database | SQLite (better-sqlite3, WAL mode) |
+| Frontend | Vanilla JS + HTML (no framework, zero build step) |
+| Testing | Offline harness (`npm test`, zero API cost) + live smoke checks |
 
 ## Architecture
 
@@ -11,6 +48,7 @@ prompt chaining / structured output / multi-agent design.
 public/index.html + history.html   vanilla JS frontend (no framework)
         │
 routes/api.js                      Express: validation, persistence, caching
+routes/gapAnalysis.js              CV ↔ JD gap analysis
         │
 agents/                            one LLM call each, JSON in/out
   interviewerAgent                 JD → 5 questions
@@ -18,53 +56,73 @@ agents/                            one LLM call each, JSON in/out
   |                                + model answer (evaluator + coach merged
   |                                into ONE call for latency)
   memoryAgent                      all answers → cross-session progress summary
+  gapAnalyst                       JD + CV → missing skills (strict JSON)
   glmClient                        THE only file that talks to api.z.ai:
   |                                fence-strip, JSON parse, timeout, classified
   |                                errors, one informed retry, call logging
+  llm/glm.js                       JSON-mode helper (shared .env config)
   output-utils                     shared output validation/normalization
         │
 db/  better-sqlite3 (WAL)          sessions · questions · qa_pairs · progress_cache
 ```
 
-LLM is called by exactly three routes: `POST /api/questions`,
-`POST /api/evaluate`, `GET /api/progress` (on-demand, cached by answer count).
-`GET /api/history` is pure SQLite.
+### Engineering decisions worth calling out
 
-## Run
+- **One call instead of two.** Evaluation and coaching were separate LLM calls; merging them halved the wait for feedback while keeping the same output contract.
+- **LLM output is never trusted.** Every agent response passes through validators that coerce safe drift (e.g. `"8"` → `8`) and reject garbage with typed errors — so a malformed model reply can't corrupt the DB.
+- **Architecture enforced by tests, not hope.** `npm test` runs an offline harness (validators + executable rules: *only the LLM client files may reference the API host*, *every prompt demands raw JSON*, *fetch always has a timeout*) — 10 checks, zero API cost.
+- **Informed retries only.** Transient and parse failures retry once; auth and quota errors fail fast so a dead key never double-spends.
+- **Cheap reads.** `/api/history` is pure SQLite; `/api/progress` recomputes only when the number of answers changed.
+
+## API
+
+| Endpoint | What it does | LLM? |
+|---|---|---|
+| `POST /api/questions` | JD → 5 personalized questions | ✅ |
+| `POST /api/evaluate` | answer → scores + weak areas + coach feedback + model answer | ✅ |
+| `GET /api/history` | all past sessions with scores and feedback | — pure DB |
+| `GET /api/progress` | recurring weak areas, trend, recommendation (cached) | ✅ on cache miss |
+| `POST /api/gap-analysis` | JD + CV → top missing skills | ✅ |
+
+## Run locally
 
 ```bash
-npm start        # kills port 3000, applies schema, serves on :3000
-npm run dev      # same with --watch
-npm test         # offline harness: validators + architecture rules (no API cost)
+git clone https://github.com/Arpit723/interview-agent-pipeline-repo
+cd interview-agent-pipeline-repo
+npm install
+
+# create .env (gitignored) with your Z.ai key:
+#   ZAI_API_KEY=<your key>
+#   ZAI_BASE_URL=https://api.z.ai/api/paas/v4
+#   ZAI_MODEL=glm-4.6
+
+npm start        # serves on http://localhost:3000
+npm test         # offline harness - validators + architecture rules (no API cost)
 npm run smoke    # LIVE agent shape checks - costs real API calls
 ```
 
-Verification commands (definition of done for any change):
-
-```bash
-npm test                          # must always pass
-node --check <changed files>      # syntax
-curl -s localhost:3000/health     # server up
-# then exercise the changed flow via the UI or curl
-```
-
-## Configuration (.env, gitignored)
+<details>
+<summary>Full configuration reference</summary>
 
 | Var | Meaning |
 |---|---|
-| `ZAI_API_KEY` | Z.ai key - format is `id.secret` (two segments joined by a dot; copying only the first half fails with "token expired or incorrect") |
-| `ZAI_BASE_URL` | `https://api.z.ai/api/coding/paas/v4` (Coding Plan) or `https://api.z.ai/api/paas/v4` (standard API) |
+| `ZAI_API_KEY` | Z.ai key — format is `id.secret` (two segments joined by a dot; copying only the first half fails with "token expired or incorrect") |
+| `ZAI_BASE_URL` | `https://api.z.ai/api/paas/v4` (standard API) or `https://api.z.ai/api/coding/paas/v4` (Coding Plan) |
 | `ZAI_MODEL` | `glm-4.6` (paid plan) or `glm-4.5-flash` (free tier, works with zero balance) |
-| `ZAI_THINKING` | set to `disabled` for glm-4.5-flash - it is a reasoning model and otherwise returns empty content |
+| `ZAI_THINKING` | set to `disabled` for glm-4.5-flash — it is a reasoning model and otherwise returns empty content |
 | `ZAI_TIMEOUT_MS` | per-request fetch timeout (default 45000) |
 
-Error taxonomy: LLM failures surface as actionable messages (auth / quota /
-timeout / bad JSON) instead of a generic 500 - check the browser banner or
-server log `[GLM]` lines for latency and token usage per call.
+</details>
+
+## Roadmap
+
+- [ ] **SwiftUI iOS client** on the same 4-endpoint API (spec written, in progress)
+- [ ] SSE streaming so feedback renders token-by-token instead of after the full call
+- [ ] Per-agent model override (cheap model for questions, strong model for evaluation)
 
 ## Known limitations (accepted for the sprint)
 
 - Single user, localhost only, no auth (explicitly out of scope).
-- No response streaming - answers render after the full LLM call (~8-10s).
+- No response streaming — answers render after the full LLM call completes.
 - `db/interview_coach.db` + WAL files are still tracked in git (should not be).
-- `test-agents.js` (npm run smoke) hits the real API and costs money.
+- `npm run smoke` hits the real API and costs money.
